@@ -13,7 +13,7 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const BLOCKS = ['Block A', 'Block B', 'Block C']
 const CATEGORIES = ['Electrical', 'Plumbing', 'Carpentry', 'Cleaning', 'Other']
 
-const MAX_ATTEMPTS = 3 // free models can be busy or flaky, so we try a few times
+const MAX_ATTEMPTS = 2 // free models can be busy or flaky, so we try a few times
 const TIMEOUT_MS = 30000
 
 if (!API_KEY) {
@@ -101,7 +101,7 @@ async function callOpenRouter(transcript, hints) {
       body: JSON.stringify({
         model: MODEL,
         temperature: 0,
-        max_tokens: 700,
+        max_tokens: 3000,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: userMessage },
