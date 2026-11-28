@@ -4,12 +4,13 @@ import { Icon } from './icons.jsx'
 import { BackHeader } from './StudentCompose.jsx'
 import { UrgencyPill } from './components.jsx'
 import { HOSTEL_NAME, STATUS, WARDEN, firstName, formatWhen, locationLabel, studentById } from './data.js'
-
+import Mic from './Mic.jsx'
 function WorkerJob({ ticket, mode, onBack, onStart, onGoComplete, onResolve }) {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const student = studentById(ticket.studentId)
   const inProgress = ticket.status === STATUS.IN_PROGRESS
+  const NOTE_CHIPS = ['Fixed and tested', 'Replaced faulty part', 'Cleaned and checked', 'Tightened and adjusted']
 
   function submitResolve() {
     if (!note.trim()) {
@@ -46,6 +47,21 @@ function WorkerJob({ ticket, mode, onBack, onStart, onGoComplete, onResolve }) {
 
         <h3 className="section-title">What did you fix?</h3>
         <p className="hint">Add a short note so the student knows what changed.</p>
+        <div className="chips">
+          {NOTE_CHIPS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className="chip"
+              onClick={() => {
+                setNote(c)
+                setError('')
+              }}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
         <textarea
           className="input note-box"
           aria-label="What did you fix?"
@@ -54,6 +70,13 @@ function WorkerJob({ ticket, mode, onBack, onStart, onGoComplete, onResolve }) {
           placeholder="e.g. Replaced the worn washer and tightened the tap."
           onChange={(e) => {
             setNote(e.target.value)
+            setError('')
+          }}
+        />
+        <Mic
+          label="Dictate note"
+          onText={(t) => {
+            setNote((n) => (n ? `${n} ${t}` : t).slice(0, 300))
             setError('')
           }}
         />

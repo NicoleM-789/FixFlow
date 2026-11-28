@@ -218,3 +218,39 @@ export function saveTickets(tickets) {
     // If saving fails, the app still works for this session.
   }
 }
+// ---------- Fallbacks for when the AI is unavailable ----------
+
+const CATEGORY_WORDS = {
+  Plumbing: ['tap', 'leak', 'leaking', 'drain', 'water', 'pipe', 'flush', 'toilet', 'bathroom', 'washbasin', 'shower', 'nal', 'paani', 'pani'],
+  Electrical: ['fan', 'light', 'switch', 'socket', 'plug', 'spark', 'sparking', 'bulb', 'tube', 'wire', 'power', 'current', 'bijli', 'board'],
+  Carpentry: ['door', 'latch', 'lock', 'hinge', 'cupboard', 'almirah', 'bed', 'window', 'chair', 'table', 'desk', 'darwaza'],
+  Cleaning: ['clean', 'dirty', 'garbage', 'dust', 'sweep', 'smell', 'cockroach', 'safai', 'kachra'],
+}
+const URGENT_WORDS = ['spark', 'sparking', 'fire', 'smoke', 'shock', 'flood', 'flooding', 'urgent']
+
+function wordsOf(text) {
+  return (text || '').toLowerCase().split(/\W+/).filter(Boolean)
+}
+
+export function guessCategory(text) {
+  const words = wordsOf(text)
+  let best = 'Other'
+  let bestScore = 0
+  for (const [category, list] of Object.entries(CATEGORY_WORDS)) {
+    const score = words.filter((w) => list.includes(w)).length
+    if (score > bestScore) {
+      best = category
+      bestScore = score
+    }
+  }
+  return best
+}
+
+export function guessUrgency(text) {
+  return wordsOf(text).some((w) => URGENT_WORDS.includes(w)) ? 'Urgent' : 'Normal'
+}
+
+// "Plumbing issue, B-204"
+export function fallbackTitle(category, block, room) {
+  return `${category === 'Other' ? 'Maintenance' : category} issue, ${block}-${room}`
+}

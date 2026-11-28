@@ -177,7 +177,7 @@ function WardenFlow({ tickets, view, onAssign }) {
           <p className="eyebrow ops-m">HOSTEL OPERATIONS</p>
           <h1 className="page-title ops-d">Hostel, under control.</h1>
           <h1 className="page-title ops-m">Every request. In view.</h1>
-          <p className="page-sub ops-d">Every complaint across Shivalik Hostel. Assign clearly. Close the loop.</p>
+          <p className="page-sub ops-d">Every complaint across Sanders Hostel. Assign clearly. Close the loop.</p>
         </div>
         {toast && (
           <div className="toast" role="status">

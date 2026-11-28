@@ -2,7 +2,7 @@
 import { Icon } from './icons.jsx'
 import { BackHeader } from './StudentCompose.jsx'
 import { BLOCKS, CATEGORIES, HOSTEL_NAME, STATUS, URGENCIES } from './data.js'
-
+import Mic from './Mic.jsx'
 function Editable({ children }) {
   return (
     <div className="field-wrap">
@@ -112,7 +112,7 @@ function StudentReview({
                 </div>
               )}
 
-              <div className="field">
+                            <div className="field">
                 <label className="field-label" htmlFor={`title-${issue.key}`}>
                   Issue title
                 </label>
@@ -125,6 +125,10 @@ function StudentReview({
                     onChange={(e) => onUpdateIssue(issue.key, { title: e.target.value })}
                   />
                 </Editable>
+                <Mic
+                  label="Dictate title"
+                  onText={(t) => onUpdateIssue(issue.key, { title: t.slice(0, 120) })}
+                />
               </div>
 
               <div className="field">
@@ -140,6 +144,12 @@ function StudentReview({
                     onChange={(e) => onUpdateIssue(issue.key, { details: e.target.value })}
                   />
                 </Editable>
+                <Mic
+                  label="Dictate details"
+                  onText={(t) =>
+                    onUpdateIssue(issue.key, { details: issue.details ? `${issue.details} ${t}` : t })
+                  }
+                />
               </div>
 
               {index === 0 && (

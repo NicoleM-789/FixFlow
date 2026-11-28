@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react'
 import './student.css'
 import { useSpeech, LANGUAGES } from './useSpeech.js'
 import { parseComplaint } from './api.js'
-import { blockFromBackend } from './data.js'
+import { blockFromBackend, guessCategory, guessUrgency, fallbackTitle } from './data.js' // CHANGED
 import StudentHome from './StudentHome.jsx'
 import { VoiceScreen, WriteScreen } from './StudentCompose.jsx'
 import StudentReview from './StudentReview.jsx'
@@ -15,8 +15,16 @@ function newKey() {
   return `issue-${keyCounter}`
 }
 
-function blankIssue(details = '') {
-  return { key: newKey(), title: '', details, category: 'Other', urgency: 'Normal' }
+// CHANGED: now guesses category and urgency and auto-fills a title like "Plumbing issue, B-204"
+function blankIssue(details = '', place) {
+  const category = guessCategory(details)
+  return {
+    key: newKey(),
+    title: place ? fallbackTitle(category, place.block, place.room) : '',
+    details,
+    category,
+    urgency: guessUrgency(details),
+  }
 }
 
 const EMPTY_REVIEW = { status: 'idle', issues: [], message: '', clarification: '' }
@@ -144,7 +152,7 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
             category: item.category,
             urgency: item.urgency,
           }))
-        : [blankIssue(clean)]
+        : [blankIssue(clean, place)] // CHANGED
 
       setPlace({
         block: blockFromBackend(result.block) || place.block,
@@ -156,9 +164,15 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
         message: '',
         clarification: result.needsClarification ? result.clarificationQuestion || '' : '',
       })
-    } catch (err) {
+    } catch {
+      // CHANGED: if the AI is down, go straight to a pre-filled review instead of an error screen.
       if (thisRun !== runRef.current) return
-      setReview({ status: 'error', issues: [], message: err.message, clarification: '' })
+      setReview({
+        status: 'ready',
+        issues: [blankIssue(clean, place)],
+        message: '',
+        clarification: 'The AI is unavailable, so a basic title was filled in. Please check the title, category and urgency.',
+      })
     }
   }
 
@@ -166,7 +180,7 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
   function fillManually() {
     setReview({
       status: 'ready',
-      issues: [blankIssue(text)],
+      issues: [blankIssue(text, place)], // CHANGED
       message: '',
       clarification: 'You are filling in the details yourself. Please check the title, category and urgency.',
     })

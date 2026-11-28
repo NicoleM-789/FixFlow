@@ -11,8 +11,17 @@ import {
   studentById,
   workerById,
 } from './data.js'
-
+import Mic from './Mic.jsx'
 // A simple duplicate hint: other OPEN complaints in the same block and category.
+function matchWorker(text, ranked) {
+  const t = text.toLowerCase()
+  const byName = ranked.find((w) => t.includes(w.name.split(' ')[0].toLowerCase()))
+  if (byName) return byName
+  const words = t.split(/\W+/).filter((x) => x.length >= 4)
+  return ranked.find((w) =>
+    [w.trade, w.category].some((s) => s && words.some((x) => x.slice(0, 5) === s.toLowerCase().slice(0, 5))),
+  )
+}
 export function findSimilar(ticket, tickets) {
   if (ticket.status === STATUS.RESOLVED) return []
   return tickets.filter(
@@ -42,7 +51,7 @@ function WardenAssign({ ticket, tickets, onBack, onAssign }) {
     if (ticket.workerId) return ticket.workerId
     return ranked[0] && ranked[0].category === ticket.category ? ranked[0].id : null
   })
-
+  const [heard, setHeard] = useState('')
   let heading = 'Assign the right hands.'
   let sub = `Choose a worker for #${ticket.id}. They’ll see the room, issue and urgency.`
   if (ticket.status === STATUS.REOPENED) {
@@ -122,9 +131,19 @@ function WardenAssign({ ticket, tickets, onBack, onAssign }) {
             <div className="assign-head">
               <h2>Choose a worker</h2>
               <span className="pill">{ticket.category.toUpperCase()}</span>
+              
             </div>
             <p className="muted" style={{ marginTop: 10 }}>
               {ticket.category} specialists are listed first.
+              <Mic
+                label="Say a name or trade"
+                onText={(t) => {
+                  const w = matchWorker(t, ranked)
+                  if (w) setSelected(w.id)
+                  setHeard(w ? `Heard “${t}” → ${w.name}. Tap Assign to confirm.` : `Heard “${t}”. No matching worker.`)
+                }}
+              />
+              {heard && <p className="hint" role="status">{heard}</p>}
             </p>
 
             <div className="workers">
