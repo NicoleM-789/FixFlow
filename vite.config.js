@@ -8,4 +8,10 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  server: {
+    proxy: {
+      // Any request starting with /api is forwarded to the Express backend.
+      '/api': 'http://localhost:3001',
+    },
+  },
 })
