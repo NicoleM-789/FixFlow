@@ -13,11 +13,16 @@ import {
   buildSeedTickets,
   firstName,
   loadTickets,
-  nextTicketId,
-  saveTickets,
   studentById,
   workerById,
 } from './data.js'
+import {
+  bootstrapTickets,
+  createTickets as saveNewTickets,
+  getTickets,
+  resetTickets,
+  updateTicket as saveTicketChanges,
+} from './api.js'
 
 const NAV = {
   student: [
@@ -58,12 +63,42 @@ function App() {
   const [studentScreen, setStudentScreen] = useState('home') // used by student
   const [studentId, setStudentId] = useState(STUDENTS[0].id)
   const [workerId, setWorkerId] = useState(WORKERS[0].id)
-  const [tickets, setTickets] = useState(loadTickets)
+  const [tickets, setTickets] = useState([])
+  const [ticketsLoading, setTicketsLoading] = useState(true)
+  const [apiError, setApiError] = useState('')
 
-  // Save tickets to the browser whenever they change.
+  async function loadSavedTickets() {
+    setTicketsLoading(true)
+    setApiError('')
+    try {
+      let stored = await getTickets()
+      if (stored.length === 0) stored = await bootstrapTickets(loadTickets())
+      setTickets(stored)
+    } catch (error) {
+      setApiError(error.message)
+    } finally {
+      setTicketsLoading(false)
+    }
+  }
+
   useEffect(() => {
-    saveTickets(tickets)
-  }, [tickets])
+    let active = true
+    async function initializeTickets() {
+      try {
+        let stored = await getTickets()
+        if (stored.length === 0) stored = await bootstrapTickets(loadTickets())
+        if (active) setTickets(stored)
+      } catch (error) {
+        if (active) setApiError(error.message)
+      } finally {
+        if (active) setTicketsLoading(false)
+      }
+    }
+    initializeTickets()
+    return () => {
+      active = false
+    }
+  }, [])
 
   function changeRole(newRole) {
     setRole(newRole)
@@ -81,62 +116,60 @@ function App() {
     else setView(id)
   }
 
-  function resetDemoData() {
-    setTickets(buildSeedTickets())
-    setStudentScreen('home')
+  async function resetDemoData() {
+    setApiError('')
+    try {
+      setTickets(await resetTickets(buildSeedTickets()))
+      setStudentScreen('home')
+    } catch (error) {
+      setApiError(error.message)
+    }
   }
 
-  function updateTicket(id, changes) {
-    const now = new Date().toISOString()
-    setTickets((previous) => previous.map((t) => (t.id === id ? { ...t, ...changes, updatedAt: now } : t)))
+  async function updateTicket(id, changes) {
+    setApiError('')
+    try {
+      const updated = await saveTicketChanges(id, changes)
+      setTickets((previous) => previous.map((ticket) => ticket.id === id ? updated : ticket))
+      return true
+    } catch (error) {
+      setApiError(error.message)
+      return false
+    }
   }
 
   // ---------- Student actions ----------
 
-  // A student confirms a report: one ticket per issue. Returns the new tickets.
-  function createTickets(drafts) {
-    const now = new Date().toISOString()
-    let working = tickets
-    const created = []
-    for (const draft of drafts) {
-      const ticket = {
-        id: nextTicketId(working),
-        studentId,
-        block: draft.block,
-        room: draft.room,
-        title: draft.title,
-        description: draft.description,
-        category: draft.category,
-        urgency: draft.urgency,
-        originalReport: draft.originalReport,
-        language: draft.language,
-        status: STATUS.RECEIVED,
-        workerId: null,
-        assignedAt: null,
-        startedAt: null,
-        resolvedAt: null,
-        resolutionNote: '',
-        createdAt: now,
-        updatedAt: now,
-      }
-      created.push(ticket)
-      working = [ticket, ...working]
+  // A student confirms a report: each issue is created or merged into an open job.
+  async function createTickets(drafts) {
+    setApiError('')
+    try {
+      const outcomes = await saveNewTickets(studentId, drafts)
+      setTickets((previous) => {
+        const byId = new Map(previous.map((ticket) => [ticket.id, ticket]))
+        for (const { ticket } of outcomes) byId.set(ticket.id, ticket)
+        return [...byId.values()]
+      })
+      return outcomes
+    } catch (error) {
+      setApiError(error.message)
+      throw error
     }
-    setTickets(working)
-    return created
   }
 
   // A student says a "resolved" complaint is not actually fixed.
   function reopenTicket(id, note) {
-    const mine = tickets.find((t) => t.id === id && t.studentId === studentId)
+    const mine = tickets.find((t) =>
+      t.id === id && (t.studentId === studentId || t.reporterIds?.includes(studentId)),
+    )
     if (!mine) return
-    updateTicket(id, { status: STATUS.REOPENED, reopenedAt: new Date().toISOString(), reopenNote: note })
+    return updateTicket(id, { status: STATUS.REOPENED, reopenedAt: new Date().toISOString(), reopenNote: note })
   }
 
   // ---------- Warden action ----------
   function assignTicket(id, toWorkerId) {
-    if (role !== 'warden') return
-    updateTicket(id, {
+    if (role !== 'warden') return Promise.resolve(false)
+    return updateTicket(id, {
       workerId: toWorkerId,
       status: STATUS.ASSIGNED,
       assignedAt: new Date().toISOString(),
@@ -159,7 +192,9 @@ function App() {
 
   // PRIVACY (demo filter): each role only gets the tickets it is allowed to see.
   let visibleTickets = tickets
-  if (role === 'student') visibleTickets = tickets.filter((t) => t.studentId === studentId)
+  if (role === 'student') {
+    visibleTickets = tickets.filter((t) => t.studentId === studentId || t.reporterIds?.includes(studentId))
+  }
   if (role === 'worker') visibleTickets = tickets.filter((t) => t.workerId === workerId)
 
   // What the Shell needs to show for the current role.
@@ -216,36 +251,52 @@ function App() {
       mobileMeta={mobileMeta}
       hostelNote={HOSTEL_NOTE[role]}
     >
-      {role === 'student' && (
-        <StudentFlow
-          key={studentId}
-          student={student}
-          tickets={visibleTickets}
-          screen={studentScreen}
-          setScreen={setStudentScreen}
-          onCreateTickets={createTickets}
-          onReopen={reopenTicket}
-        />
+      {apiError && (
+        <div className="notice notice--error" role="alert">
+          {apiError}
+          {!tickets.length && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={loadSavedTickets}>
+              Retry
+            </button>
+          )}
+        </div>
       )}
+      {ticketsLoading ? (
+        <p role="status">Loading saved complaints…</p>
+      ) : (
+        <>
+          {role === 'student' && (
+            <StudentFlow
+              key={studentId}
+              student={student}
+              tickets={visibleTickets}
+              screen={studentScreen}
+              setScreen={setStudentScreen}
+              onCreateTickets={createTickets}
+              onReopen={reopenTicket}
+            />
+          )}
 
-      {role === 'warden' && <WardenFlow key={view} tickets={tickets} view={view} onAssign={assignTicket} />}
+          {role === 'warden' && <WardenFlow key={view} tickets={tickets} view={view} onAssign={assignTicket} />}
 
-      {role === 'worker' && (
-        <WorkerFlow
-          key={`${workerId}-${view}`}
-          worker={worker}
-          tickets={visibleTickets}
-          view={view}
-          onStart={startRepair}
-          onResolve={resolveTicket}
-        />
+          {role === 'worker' && (
+            <WorkerFlow
+              key={`${workerId}-${view}`}
+              worker={worker}
+              tickets={visibleTickets}
+              view={view}
+              onStart={startRepair}
+              onResolve={resolveTicket}
+            />
+          )}
+
+          <p style={{ marginTop: 32 }}>
+            <button type="button" className="btn btn--quiet btn--sm" onClick={resetDemoData}>
+              Reset demo data
+            </button>
+          </p>
+        </>
       )}
-
-      <p style={{ marginTop: 32 }}>
-        <button type="button" className="btn btn--quiet btn--sm" onClick={resetDemoData}>
-          Reset demo data
-        </button>
-      </p>
     </Shell>
   )
 }

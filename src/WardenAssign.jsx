@@ -12,7 +12,7 @@ import {
   workerById,
 } from './data.js'
 import Mic from './Mic.jsx'
-// A simple duplicate hint: other OPEN complaints in the same block and category.
+// Find other unresolved jobs in the same room and category.
 function matchWorker(text, ranked) {
   const t = text.toLowerCase()
   const byName = ranked.find((w) => t.includes(w.name.split(' ')[0].toLowerCase()))
@@ -29,6 +29,7 @@ export function findSimilar(ticket, tickets) {
       t.id !== ticket.id &&
       t.status !== STATUS.RESOLVED &&
       t.block === ticket.block &&
+      t.room.trim().toLowerCase() === ticket.room.trim().toLowerCase() &&
       t.category === ticket.category,
   )
 }
@@ -81,8 +82,13 @@ function WardenAssign({ ticket, tickets, onBack, onAssign }) {
 
       {similar.length > 0 && (
         <div className="notice notice--warn" role="alert">
-          Possible duplicate: {similar.length} other open {ticket.category} complaint{similar.length > 1 ? 's' : ''} in
-          Block {ticket.block} ({similar.map((t) => `#${t.id} ${locationLabel(t)}`).join(', ')}). Check before assigning.
+          Possible duplicate: {similar.length} other open {ticket.category} job
+          {similar.length > 1 ? 's' : ''} for this room ({similar.map((t) => `#${t.id}`).join(', ')}).
+        </div>
+      )}
+      {ticket.reportCount > 1 && (
+        <div className="notice" role="status">
+          This job combines {ticket.reportCount} reports for the same room and category.
         </div>
       )}
 
@@ -108,6 +114,25 @@ function WardenAssign({ ticket, tickets, onBack, onAssign }) {
             <>
               <p className="mono">DETAILS</p>
               <p className="assign-val">{ticket.description}</p>
+            </>
+          )}
+          {ticket.reports?.length > 1 && (
+            <>
+              <hr />
+              <p className="mono">REPORTS ON THIS JOB · {ticket.reports.length}</p>
+              {ticket.reports.map((report) => {
+                const reporter = studentById(report.studentId)
+                return (
+                  <div className="assign-report" key={report.id}>
+                    <strong>{report.title}</strong>
+                    <p className="muted">
+                      Reported by {reporter ? reporter.name : 'student'} · {formatWhen(report.reportedAt, true)}
+                    </p>
+                    {report.description && <p className="assign-val">{report.description}</p>}
+                    {report.originalReport && <p className="assign-quote">“{report.originalReport}”</p>}
+                  </div>
+                )
+              })}
             </>
           )}
           {ticket.status === STATUS.REOPENED && ticket.reopenNote && (

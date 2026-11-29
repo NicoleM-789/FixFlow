@@ -41,6 +41,8 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
   const [awaitingStop, setAwaitingStop] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
   const [justCreated, setJustCreated] = useState([])
+  const [justMerged, setJustMerged] = useState([])
+  const [submitting, setSubmitting] = useState(false)
   const runRef = useRef(0) // lets us ignore an old AI answer if a newer request was made
 
   const languageInfo = LANGUAGES.find((l) => l.id === language)
@@ -64,6 +66,7 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
     setReview(EMPTY_REVIEW)
     setFormError('')
     setAwaitingStop(false)
+    setSubmitting(false)
     setPlace({ block: student.block, room: student.room })
   }
 
@@ -203,7 +206,7 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
   }
 
   // Only now are tickets actually saved.
-  function submit() {
+  async function submit() {
     setFormError('')
     if (!place.room.trim()) {
       setFormError('Please enter your room number.')
@@ -215,23 +218,30 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
     }
 
     const languageLabel = source === 'voice' ? languageInfo.label : 'Typed'
-    const created = onCreateTickets(
-      review.issues.map((i) => ({
-        block: place.block,
-        room: place.room.trim(),
-        title: i.title.trim(),
-        description: i.details.trim(),
-        category: i.category,
-        urgency: i.urgency,
-        originalReport: text,
-        language: languageLabel,
-      })),
-    )
+    setSubmitting(true)
+    try {
+      const outcomes = await onCreateTickets(
+        review.issues.map((i) => ({
+          block: place.block,
+          room: place.room.trim(),
+          title: i.title.trim(),
+          description: i.details.trim(),
+          category: i.category,
+          urgency: i.urgency,
+          originalReport: text,
+          language: languageLabel,
+        })),
+      )
 
-    resetDraft()
-    setJustCreated(created.map((t) => t.id))
-    setSelectedId(created[0].id)
-    setScreen('track')
+      resetDraft()
+      setJustCreated([...new Set(outcomes.filter((outcome) => !outcome.merged).map((outcome) => outcome.ticket.id))])
+      setJustMerged([...new Set(outcomes.filter((outcome) => outcome.merged).map((outcome) => outcome.ticket.id))])
+      setSelectedId(outcomes[0].ticket.id)
+      setScreen('track')
+    } catch (error) {
+      setSubmitting(false)
+      setFormError(error.message || 'Could not save your complaint. Please try again.')
+    }
   }
 
   // ---------- Which screen? ----------
@@ -275,6 +285,7 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
         originalText={text}
         ownTickets={tickets}
         formError={formError}
+        submitting={submitting}
         onBack={() => setScreen(source === 'voice' ? 'voice' : 'write')}
         onEditText={() => {
           setSource('typed')
@@ -292,7 +303,17 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
   if (screen === 'track') {
     const ticket = tickets.find((t) => t.id === selectedId)
     if (ticket) {
-      return <StudentTrack key={ticket.id} ticket={ticket} justCreated={justCreated} onBack={goHome} onReopen={onReopen} />
+      return (
+        <StudentTrack
+          key={ticket.id}
+          ticket={ticket}
+          studentId={student.id}
+          justCreated={justCreated}
+          justMerged={justMerged}
+          onBack={goHome}
+          onReopen={onReopen}
+        />
+      )
     }
   }
 

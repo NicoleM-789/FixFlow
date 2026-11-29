@@ -5,7 +5,10 @@ services:
     environment:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
+      DB_PATH: /data/fixflow.sqlite
       PORT: 3001
+    volumes:
+      - fixflow-data:/data
     healthcheck:
       test:
         - CMD
@@ -27,3 +30,6 @@ services:
     ports:
       - "8080:80"
     restart: unless-stopped
+
+volumes:
+  fixflow-data:

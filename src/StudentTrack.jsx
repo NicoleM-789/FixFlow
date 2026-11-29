@@ -4,7 +4,13 @@ import { Icon } from './icons.jsx'
 import { StatusPill, UrgencyPill } from './components.jsx'
 import { HOSTEL_NAME, STATUS, firstName, formatWhen, locationLabel, workerById } from './data.js'
 
-function bannerText(ticket, worker, createdNow, createdCount) {
+function bannerText(ticket, worker, createdNow, createdCount, mergedNow) {
+  if (mergedNow) {
+    return {
+      title: 'Report added to an open job',
+      sub: `Your warden and the assigned worker can see your report on #${ticket.id}.`,
+    }
+  }
   if (createdNow && ticket.status === STATUS.RECEIVED) {
     return {
       title: createdCount > 1 ? `${createdCount} complaints submitted` : 'Complaint submitted',
@@ -24,13 +30,15 @@ function bannerText(ticket, worker, createdNow, createdCount) {
   }
 }
 
-function StudentTrack({ ticket, justCreated, onBack, onReopen }) {
+function StudentTrack({ ticket, studentId, justCreated, justMerged, onBack, onReopen }) {
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
 
   const worker = workerById(ticket.workerId)
   const resolved = ticket.status === STATUS.RESOLVED
   const createdNow = justCreated.includes(ticket.id)
+  const mergedNow = justMerged.includes(ticket.id) ||
+    ticket.reports.some((report) => report.studentId === studentId && report.merged)
   const others = justCreated.filter((id) => id !== ticket.id)
 
   const reopenUi = resolved && (
@@ -119,7 +127,7 @@ function StudentTrack({ ticket, justCreated, onBack, onReopen }) {
   }
 
   // ---------- In-progress layout ----------
-  const banner = bannerText(ticket, worker, createdNow, justCreated.length)
+  const banner = bannerText(ticket, worker, createdNow, justCreated.length, mergedNow)
   const hasWorker = Boolean(ticket.workerId)
   const started = ticket.status === STATUS.IN_PROGRESS
 
@@ -180,6 +188,13 @@ function StudentTrack({ ticket, justCreated, onBack, onReopen }) {
           <strong className="plain">{ticket.category}</strong>
         </div>
       </div>
+
+      {ticket.reportCount > 1 && (
+        <div className="notice" role="status">
+          This is a shared repair job with {ticket.reportCount} reports.
+          {mergedNow ? ' Your report has been added to the existing job.' : ''}
+        </div>
+      )}
 
       <h2 className="section-title">What happens next</h2>
       <ol className="timeline">

@@ -2,7 +2,7 @@
 
 FixFlow is a hostel maintenance demo that connects student reports with a warden's complaint queue and maintenance workers' jobs. Students can report issues by voice or text, review and submit them, and track progress. Wardens can filter and assign complaints; workers can update jobs and record resolutions.
 
-The demo starts with sample complaints and stores changes in the browser's local storage. It does not use a database or authentication.
+The demo starts with sample complaints and stores complaints and status changes in SQLite. In Docker, SQLite is kept in a named volume so reports survive container rebuilds and restarts. The demo does not include authentication.
 
 ## Run with Docker Compose
 
@@ -20,7 +20,7 @@ Optionally add an OpenRouter API key to `.env` to enable AI-powered complaint pa
 docker compose up --build
 ```
 
-Open **http://localhost:8080**. The frontend and backend are served through this one URL; `/api` requests are routed to the backend inside Compose. Stop the containers with `Ctrl+C`, or run `docker compose down` in another terminal. Use `docker compose up` for later starts.
+Open **http://localhost:8080**. The frontend and backend are served through this one URL; `/api` requests are routed to the backend inside Compose. Stop the containers with `Ctrl+C`, or run `docker compose down` in another terminal. Use `docker compose up` for later starts. The `fixflow-data` volume is retained by `docker compose down`; remove it explicitly with `docker compose down --volumes` only when you want to delete the saved reports.
 
 ## Environment variables
 
@@ -29,16 +29,17 @@ Open **http://localhost:8080**. The frontend and backend are served through this
 | `OPENROUTER_API_KEY` | Docker Compose / backend | Empty | Optional OpenRouter key for AI complaint parsing. Keep it private and do not commit `.env`. |
 | `OPENROUTER_MODEL` | Docker Compose / backend | `openrouter/free` | OpenRouter model used to parse complaints. |
 | `PORT` | Backend local development | `3001` | Port for the Express API. Docker Compose keeps the backend on port `3001` internally. |
+| `DB_PATH` | Backend | `./data/fixflow.sqlite` | SQLite database file. Compose sets this to `/data/fixflow.sqlite` in the persistent `fixflow-data` volume. |
 
 The root `.env.example` is for Docker Compose. For local backend development, copy `backend/.env.example` to `backend/.env`; the backend loads that file with `dotenv`.
 
 ## Demo flow
 
 1. Select the **Student** role, choose a student, and report a maintenance issue by typing or using voice input. Voice input depends on browser speech-recognition support and microphone permission.
-2. Review and submit the complaint. With an OpenRouter key configured it can be parsed by AI; without one, use the manual review flow.
+2. Review and submit the complaint. With an OpenRouter key configured it can be parsed by AI; without one, use the manual review flow. A report for the same block, room, and category as an unresolved job is added to that job rather than creating a second job. The student sees the shared-job confirmation and the warden sees the report count and report details.
 3. Switch to **Warden**, open an unassigned complaint, and assign it to a worker.
 4. Switch to **Worker**, select the assigned worker, start the repair, then record its resolution.
-5. Return to the student view to see the updated status. **Reset demo data** restores the sample tickets.
+5. Return to the student view to see the updated status. **Reset demo data** restores the sample tickets in SQLite.
 
 ## Project structure
 

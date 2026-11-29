@@ -19,6 +19,7 @@ function StudentReview({
   originalText,
   ownTickets,
   formError,
+  submitting,
   onBack,
   onEditText,
   onUpdateIssue,
@@ -87,8 +88,8 @@ function StudentReview({
           {clarification && <div className="notice notice--warn">{clarification}</div>}
           {duplicate && (
             <div className="notice notice--warn">
-              You already have an open {duplicate.category} complaint for this room (#{duplicate.id}). Submit this only if
-              it is a different problem.
+              There is already an open {duplicate.category} job for this room (#{duplicate.id}). If this is the same
+              issue, your report will be added to that job.
             </div>
           )}
 
@@ -238,8 +239,8 @@ function StudentReview({
           {formError && <div className="notice notice--error">{formError}</div>}
 
           <div className="action-bar">
-            <button type="button" className="btn btn--block" onClick={onSubmit}>
-              {issues.length > 1 ? `Submit ${issues.length} complaints` : 'Submit complaint'}
+            <button type="button" className="btn btn--block" disabled={submitting} onClick={onSubmit}>
+              {submitting ? 'Saving report…' : issues.length > 1 ? `Submit ${issues.length} complaints` : 'Submit complaint'}
               <Icon name="arrow-right" size={18} />
             </button>
             <p className="action-bar__foot">FixFlow · {HOSTEL_NAME}</p>

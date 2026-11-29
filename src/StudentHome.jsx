@@ -86,7 +86,10 @@ function StudentHome({ student, tickets, onVoice, onWrite, onOpen }) {
                   <span className="complaint-card__title">{t.title}</span>
                   <StatusPill status={t.status} role="student" />
                 </span>
-                <span className="mono complaint-card__meta">{`#${t.id}  ·  ${locationLabel(t)}  ·  ${t.category}`}</span>
+                <span className="mono complaint-card__meta">
+                  {`#${t.id}  ·  ${locationLabel(t)}  ·  ${t.category}`}
+                  {t.reportCount > 1 ? ` · Shared job, ${t.reportCount} reports` : ''}
+                </span>
               </button>
             ))}
           </div>

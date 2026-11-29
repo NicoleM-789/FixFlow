@@ -4,6 +4,10 @@
 import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
+import Database from 'better-sqlite3'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 
 const PORT = process.env.PORT || 3001
 const API_KEY = process.env.OPENROUTER_API_KEY
@@ -11,10 +15,43 @@ const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free'
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 
 const BLOCKS = ['Block A', 'Block B', 'Block C']
+const TICKET_BLOCKS = ['A', 'B', 'C']
 const CATEGORIES = ['Electrical', 'Plumbing', 'Carpentry', 'Cleaning', 'Other']
 
 const MAX_ATTEMPTS = 2 // free models can be busy or flaky, so we try a few times
 const TIMEOUT_MS = 30000
+const DB_PATH = resolve(process.env.DB_PATH || './data/fixflow.sqlite')
+
+mkdirSync(dirname(DB_PATH), { recursive: true })
+const db = new Database(DB_PATH)
+db.pragma('journal_mode = WAL')
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tickets (
+    id TEXT PRIMARY KEY,
+    block TEXT NOT NULL,
+    room TEXT NOT NULL,
+    category TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS tickets_duplicate_lookup
+    ON tickets(block, room, category, status, created_at);
+`)
+const selectTickets = db.prepare('SELECT data FROM tickets ORDER BY created_at DESC')
+const selectTicket = db.prepare('SELECT data FROM tickets WHERE id = ?')
+const insertTicket = db.prepare(`
+  INSERT INTO tickets (id, block, room, category, status, created_at, updated_at, data)
+  VALUES (@id, @block, @room, @category, @status, @createdAt, @updatedAt, @data)
+  ON CONFLICT(id) DO UPDATE SET
+    block = excluded.block,
+    room = excluded.room,
+    category = excluded.category,
+    status = excluded.status,
+    updated_at = excluded.updated_at,
+    data = excluded.data
+`)
 
 if (!API_KEY) {
   console.warn('WARNING: OPENROUTER_API_KEY is missing. Add it to backend/.env and restart.')
@@ -233,9 +270,222 @@ const app = express()
 app.use(cors({ origin: ['http://localhost:5173', 'http://127.0.0.1:5173'] }))
 app.use(express.json({ limit: '10kb' }))
 
+function normalizeTicket(ticket) {
+  const reports = Array.isArray(ticket.reports) && ticket.reports.length
+    ? ticket.reports
+    : [{
+        id: randomUUID(),
+        studentId: ticket.studentId,
+        title: ticket.title,
+        description: ticket.description || '',
+        originalReport: ticket.originalReport || '',
+        language: ticket.language || 'Typed',
+        reportedAt: ticket.createdAt,
+      }]
+  const reporterIds = [...new Set([
+    ...(Array.isArray(ticket.reporterIds) ? ticket.reporterIds : []),
+    ...reports.map((report) => report.studentId).filter(Boolean),
+    ticket.studentId,
+  ].filter(Boolean))]
+  return { ...ticket, reports, reporterIds, reportCount: reports.length }
+}
+
+function persistTicket(ticket) {
+  const normalized = normalizeTicket(ticket)
+  insertTicket.run({
+    id: normalized.id,
+    block: normalized.block,
+    room: normalized.room,
+    category: normalized.category,
+    status: normalized.status,
+    createdAt: normalized.createdAt,
+    updatedAt: normalized.updatedAt || normalized.createdAt,
+    data: JSON.stringify(normalized),
+  })
+  return normalized
+}
+
+function readTickets() {
+  return selectTickets.all().map(({ data }) => normalizeTicket(JSON.parse(data)))
+}
+
+function readTicket(id) {
+  const row = selectTicket.get(id)
+  return row ? normalizeTicket(JSON.parse(row.data)) : null
+}
+
+const validCategories = new Set(CATEGORIES)
+const validStatuses = new Set(['received', 'assigned', 'in_progress', 'resolved', 'reopened'])
+
+function validateTicketDraft(draft) {
+  return draft && typeof draft === 'object' &&
+    TICKET_BLOCKS.includes(draft.block) &&
+    typeof draft.room === 'string' && draft.room.trim().length > 0 && draft.room.trim().length <= 20 &&
+    typeof draft.title === 'string' && draft.title.trim().length > 0 && draft.title.trim().length <= 120 &&
+    validCategories.has(draft.category) &&
+    ['Normal', 'Urgent'].includes(draft.urgency)
+}
+
+function makeReport(draft, studentId, now) {
+  return {
+    id: randomUUID(),
+    studentId,
+    title: draft.title.trim(),
+    description: typeof draft.description === 'string' ? draft.description.trim().slice(0, 1000) : '',
+    originalReport: typeof draft.originalReport === 'string' ? draft.originalReport.trim().slice(0, 1000) : '',
+    language: typeof draft.language === 'string' ? draft.language.slice(0, 40) : 'Typed',
+    reportedAt: now,
+  }
+}
+
+function makeTicketId(tickets) {
+  const numbers = tickets.map((ticket) => Number.parseInt(ticket.id.replace(/^FX-/, ''), 10))
+    .filter(Number.isFinite)
+  return `FX-${(numbers.length ? Math.max(...numbers) : 1000) + 1}`
+}
+
+function submitReports(studentId, drafts) {
+  const now = new Date().toISOString()
+  return db.transaction(() => {
+    let tickets = readTickets()
+    const outcomes = drafts.map((draft) => {
+      const report = makeReport(draft, studentId, now)
+      const existing = tickets.find((ticket) =>
+        ticket.status !== 'resolved' &&
+        ticket.block === draft.block &&
+        ticket.room.trim().toLowerCase() === draft.room.trim().toLowerCase() &&
+        ticket.category === draft.category,
+      )
+
+      if (existing) {
+        report.merged = true
+        const merged = normalizeTicket({
+          ...existing,
+          reports: [...existing.reports, report],
+          reporterIds: [...existing.reporterIds, studentId],
+          reportCount: existing.reports.length + 1,
+          urgency: draft.urgency === 'Urgent' ? 'Urgent' : existing.urgency,
+          updatedAt: now,
+        })
+        persistTicket(merged)
+        tickets = tickets.map((ticket) => ticket.id === merged.id ? merged : ticket)
+        return { ticket: merged, merged: true, reportId: report.id }
+      }
+
+      const ticket = persistTicket({
+        id: makeTicketId(tickets),
+        studentId,
+        reporterIds: [studentId],
+        reports: [report],
+        reportCount: 1,
+        block: draft.block,
+        room: draft.room.trim(),
+        title: draft.title.trim(),
+        description: report.description,
+        category: draft.category,
+        urgency: draft.urgency,
+        originalReport: report.originalReport,
+        language: report.language,
+        status: 'received',
+        workerId: null,
+        assignedAt: null,
+        startedAt: null,
+        resolvedAt: null,
+        resolutionNote: '',
+        createdAt: now,
+        updatedAt: now,
+      })
+      tickets = [ticket, ...tickets]
+      return { ticket, merged: false, reportId: report.id }
+    })
+    return outcomes
+  })()
+}
+
+function validBootstrapTickets(tickets) {
+  return Array.isArray(tickets) && tickets.length <= 1000 && tickets.every((ticket) =>
+    ticket && typeof ticket.id === 'string' &&
+    TICKET_BLOCKS.includes(ticket.block) &&
+    typeof ticket.room === 'string' &&
+    typeof ticket.title === 'string' &&
+    validCategories.has(ticket.category) &&
+    validStatuses.has(ticket.status) &&
+    typeof ticket.createdAt === 'string',
+  )
+}
+
+app.get('/api/tickets', (req, res) => {
+  res.json({ tickets: readTickets() })
+})
+
+app.post('/api/tickets/bootstrap', (req, res) => {
+  const { tickets } = req.body || {}
+  if (!validBootstrapTickets(tickets)) {
+    return res.status(400).json({ error: 'The initial complaint data is invalid.' })
+  }
+  db.transaction(() => {
+    if (db.prepare('SELECT COUNT(*) AS count FROM tickets').get().count === 0) {
+      for (const ticket of tickets) persistTicket(ticket)
+    }
+  })()
+  res.json({ tickets: readTickets() })
+})
+
+app.post('/api/tickets/reset', (req, res) => {
+  const { tickets } = req.body || {}
+  if (!validBootstrapTickets(tickets)) {
+    return res.status(400).json({ error: 'The demo complaint data is invalid.' })
+  }
+  db.transaction(() => {
+    db.prepare('DELETE FROM tickets').run()
+    for (const ticket of tickets) persistTicket(ticket)
+  })()
+  res.json({ tickets: readTickets() })
+})
+
+app.post('/api/tickets', (req, res) => {
+  const { studentId, drafts } = req.body || {}
+  if (typeof studentId !== 'string' || studentId.length > 40 ||
+      !Array.isArray(drafts) || drafts.length < 1 || drafts.length > 5 ||
+      !drafts.every(validateTicketDraft)) {
+    return res.status(400).json({ error: 'Please provide valid complaint details.' })
+  }
+  res.status(201).json({ outcomes: submitReports(studentId, drafts) })
+})
+
+app.patch('/api/tickets/:id', (req, res) => {
+  const current = readTicket(req.params.id)
+  if (!current) return res.status(404).json({ error: 'Complaint not found.' })
+
+  const allowed = ['status', 'workerId', 'assignedAt', 'startedAt', 'resolvedAt', 'resolutionNote', 'reopenedAt', 'reopenNote']
+  const changes = {}
+  for (const key of allowed) {
+    if (!Object.hasOwn(req.body || {}, key)) continue
+    const value = req.body[key]
+    if (key === 'status' && !validStatuses.has(value)) {
+      return res.status(400).json({ error: 'The complaint status is invalid.' })
+    }
+    if (key === 'workerId' && value !== null && (typeof value !== 'string' || value.length > 40)) {
+      return res.status(400).json({ error: 'The assigned worker is invalid.' })
+    }
+    if (key.endsWith('At') && value !== null && (typeof value !== 'string' || value.length > 40)) {
+      return res.status(400).json({ error: 'The complaint timestamp is invalid.' })
+    }
+    if (['resolutionNote', 'reopenNote'].includes(key) && (typeof value !== 'string' || value.length > 300)) {
+      return res.status(400).json({ error: 'The complaint note is invalid.' })
+    }
+    changes[key] = value
+  }
+  if (Object.keys(changes).length === 0) {
+    return res.status(400).json({ error: 'No complaint updates were provided.' })
+  }
+  const updated = persistTicket({ ...current, ...changes, updatedAt: new Date().toISOString() })
+  res.json({ ticket: updated })
+})
+
 // Quick check that the server is running and a key is configured.
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, keyConfigured: Boolean(API_KEY), model: MODEL })
+  res.json({ ok: true, keyConfigured: Boolean(API_KEY), model: MODEL, database: 'sqlite' })
 })
 
 app.post('/api/parse-complaint', async (req, res) => {

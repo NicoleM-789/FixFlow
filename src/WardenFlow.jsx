@@ -108,8 +108,9 @@ function WardenFlow({ tickets, view, onAssign }) {
     setScreen('detail')
   }
 
-  function handleAssign(ticketId, workerId) {
-    onAssign(ticketId, workerId)
+  async function handleAssign(ticketId, workerId) {
+    const saved = await onAssign(ticketId, workerId)
+    if (!saved) return
     const worker = workerById(workerId)
     setToast({
       title: `Assigned to ${worker ? worker.name : 'worker'}`,
@@ -288,6 +289,7 @@ function WardenFlow({ tickets, view, onAssign }) {
                 const action = actionFor(t)
                 const worker = workerById(t.workerId)
                 const duplicate = findSimilar(t, tickets).length > 0
+                const reportSummary = t.reportCount > 1 ? ` · ${t.reportCount} reports` : duplicate ? ' · Possible duplicate' : ''
                 return (
                   <div key={t.id} className={t.id === markId ? 'q-row is-new' : 'q-row'}>
                     <span className="mono q-id">#{shortId(t.id)}</span>
@@ -296,7 +298,7 @@ function WardenFlow({ tickets, view, onAssign }) {
                       <span className="q-title">{t.title}</span>
                       <span className="q-sub">
                         {t.category} · {formatWhen(t.createdAt, true)}
-                        {duplicate ? ' · Possible duplicate' : ''}
+                        {reportSummary}
                       </span>
                     </span>
                     <span>
@@ -327,6 +329,7 @@ function WardenFlow({ tickets, view, onAssign }) {
               {shown.map((t) => {
                 const worker = workerById(t.workerId)
                 const duplicate = findSimilar(t, tickets).length > 0
+                const reportSummary = t.reportCount > 1 ? ` · ${t.reportCount} reports` : duplicate ? ' · Possible duplicate' : ''
                 return (
                   <button key={t.id} type="button" className="q-card" onClick={() => openTicket(t)}>
                     <span className="q-card__top">
@@ -337,7 +340,7 @@ function WardenFlow({ tickets, view, onAssign }) {
                     <span className="q-card__meta">
                       {statusLabel(t.status, 'warden')}
                       {worker ? ` · ${firstName(worker.name)}` : ''}
-                      {duplicate ? ' · Possible duplicate' : ''}
+                      {reportSummary}
                     </span>
                     <Icon name="chevron-right" size={18} className="q-card__chev" />
                   </button>
