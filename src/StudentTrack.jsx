@@ -30,15 +30,14 @@ function bannerText(ticket, worker, createdNow, createdCount, mergedNow) {
   }
 }
 
-function StudentTrack({ ticket, studentId, justCreated, justMerged, onBack, onReopen }) {
+function StudentTrack({ ticket, justCreated, justMerged, onBack, onReopen }) {
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
 
   const worker = workerById(ticket.workerId)
   const resolved = ticket.status === STATUS.RESOLVED
   const createdNow = justCreated.includes(ticket.id)
-  const mergedNow = justMerged.includes(ticket.id) ||
-    ticket.reports.some((report) => report.studentId === studentId && report.merged)
+  const mergedNow = justMerged.includes(ticket.id)
   const others = justCreated.filter((id) => id !== ticket.id)
 
   const reopenUi = resolved && (

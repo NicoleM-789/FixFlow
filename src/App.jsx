@@ -186,8 +186,8 @@ function App() {
 
   function resolveTicket(id, note) {
     const mine = tickets.find((t) => t.id === id && t.workerId === workerId)
-    if (!mine) return
-    updateTicket(id, { status: STATUS.RESOLVED, resolvedAt: new Date().toISOString(), resolutionNote: note })
+    if (!mine) return Promise.resolve(false)
+    return updateTicket(id, { status: STATUS.RESOLVED, resolvedAt: new Date().toISOString(), resolutionNote: note })
   }
 
   // PRIVACY (demo filter): each role only gets the tickets it is allowed to see.

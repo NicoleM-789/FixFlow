@@ -40,10 +40,13 @@ function WorkerFlow({ worker, tickets, view, onStart, onResolve }) {
   const selected = tickets.find((t) => t.id === selectedId)
   const urgentCount = active.filter((t) => t.urgency === 'Urgent').length
 
-  function handleResolve(id, note) {
-    onResolve(id, note)
+  async function handleResolve(id, note) {
+    const saved = await onResolve(id, note)
+    if (!saved) return false
+
     setJustDone({ id, at: new Date() })
     setScreen('list')
+    return true
   }
 
   if ((screen === 'details' || screen === 'complete') && selected && selected.status !== STATUS.RESOLVED) {

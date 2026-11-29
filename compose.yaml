@@ -7,6 +7,7 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
       DB_PATH: /data/fixflow.sqlite
       PORT: 3001
+      HOST: 0.0.0.0
     volumes:
       - fixflow-data:/data
     healthcheck:
@@ -28,7 +29,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     restart: unless-stopped
 
 volumes:

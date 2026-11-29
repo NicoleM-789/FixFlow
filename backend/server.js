@@ -10,6 +10,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 const PORT = process.env.PORT || 3001
+const HOST = process.env.HOST || '127.0.0.1'
 const API_KEY = process.env.OPENROUTER_API_KEY
 const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free'
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -514,6 +515,6 @@ app.post('/api/parse-complaint', async (req, res) => {
   }
 })
 
-app.listen(PORT, () => {
-  console.log(`FixFlow backend running on http://localhost:${PORT}`)
+app.listen(PORT, HOST, () => {
+  console.log(`FixFlow backend running on http://${HOST}:${PORT}`)
 })

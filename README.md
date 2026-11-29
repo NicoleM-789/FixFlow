@@ -2,7 +2,7 @@
 
 FixFlow is a hostel maintenance demo that connects student reports with a warden's complaint queue and maintenance workers' jobs. Students can report issues by voice or text, review and submit them, and track progress. Wardens can filter and assign complaints; workers can update jobs and record resolutions.
 
-The demo starts with sample complaints and stores complaints and status changes in SQLite. In Docker, SQLite is kept in a named volume so reports survive container rebuilds and restarts. The demo does not include authentication.
+The demo starts with sample complaints and stores complaints and status changes in SQLite. In Docker, SQLite is kept in a named volume so reports survive container rebuilds and restarts. The demo does not include authentication; role selection and ticket privacy filters are client-side only. It is restricted to local access by default and must not be exposed to untrusted networks or used with real complaint data.
 
 ## Run with Docker Compose
 
@@ -20,7 +20,7 @@ Optionally add an OpenRouter API key to `.env` to enable AI-powered complaint pa
 docker compose up --build
 ```
 
-Open **http://localhost:8080**. The frontend and backend are served through this one URL; `/api` requests are routed to the backend inside Compose. Stop the containers with `Ctrl+C`, or run `docker compose down` in another terminal. Use `docker compose up` for later starts. The `fixflow-data` volume is retained by `docker compose down`; remove it explicitly with `docker compose down --volumes` only when you want to delete the saved reports.
+Open **http://localhost:8080**. Compose publishes the frontend on the host loopback interface only; `/api` requests are routed to the backend over the private Compose network, and the backend port is not published to the host. Do not change these bindings or deploy the demo to a public host without first adding real authentication and server-side authorization. Stop the containers with `Ctrl+C`, or run `docker compose down` in another terminal. Use `docker compose up` for later starts. The `fixflow-data` volume is retained by `docker compose down`; remove it explicitly with `docker compose down --volumes` only when you want to delete the saved reports.
 
 ## Environment variables
 
@@ -29,6 +29,7 @@ Open **http://localhost:8080**. The frontend and backend are served through this
 | `OPENROUTER_API_KEY` | Docker Compose / backend | Empty | Optional OpenRouter key for AI complaint parsing. Keep it private and do not commit `.env`. |
 | `OPENROUTER_MODEL` | Docker Compose / backend | `openrouter/free` | OpenRouter model used to parse complaints. |
 | `PORT` | Backend local development | `3001` | Port for the Express API. Docker Compose keeps the backend on port `3001` internally. |
+| `HOST` | Backend local development | `127.0.0.1` | Interface for the Express API. Compose sets this to `0.0.0.0` inside its private network so the frontend proxy can reach it. |
 | `DB_PATH` | Backend | `./data/fixflow.sqlite` | SQLite database file. Compose sets this to `/data/fixflow.sqlite` in the persistent `fixflow-data` volume. |
 
 The root `.env.example` is for Docker Compose. For local backend development, copy `backend/.env.example` to `backend/.env`; the backend loads that file with `dotenv`.

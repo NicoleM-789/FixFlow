@@ -8,16 +8,27 @@ import Mic from './Mic.jsx'
 function WorkerJob({ ticket, mode, onBack, onStart, onGoComplete, onResolve }) {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const student = studentById(ticket.studentId)
   const inProgress = ticket.status === STATUS.IN_PROGRESS
   const NOTE_CHIPS = ['Fixed and tested', 'Replaced faulty part', 'Cleaned and checked', 'Tightened and adjusted']
 
-  function submitResolve() {
+  async function submitResolve() {
     if (!note.trim()) {
       setError('Please add a short note about what you fixed.')
       return
     }
-    onResolve(ticket.id, note.trim())
+
+    setError('')
+    setSaving(true)
+    try {
+      const saved = await onResolve(ticket.id, note.trim())
+      if (!saved) setError('Could not save the completion. Please try again.')
+    } catch (resolveError) {
+      setError(resolveError.message || 'Could not save the completion. Please try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   // ---------- Complete the job ----------
@@ -86,8 +97,8 @@ function WorkerJob({ ticket, mode, onBack, onStart, onGoComplete, onResolve }) {
         {error && <div className="notice notice--error">{error}</div>}
 
         <div className="action-bar">
-          <button type="button" className="btn btn--block" onClick={submitResolve}>
-            Mark as resolved
+          <button type="button" className="btn btn--block" disabled={saving} onClick={submitResolve}>
+            {saving ? 'Saving…' : 'Mark as resolved'}
             <Icon name="check" size={18} />
           </button>
           <p className="action-bar__foot">FixFlow · {HOSTEL_NAME}</p>

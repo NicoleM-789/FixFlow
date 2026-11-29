@@ -307,7 +307,6 @@ function StudentFlow({ student, tickets, screen, setScreen, onCreateTickets, onR
         <StudentTrack
           key={ticket.id}
           ticket={ticket}
-          studentId={student.id}
           justCreated={justCreated}
           justMerged={justMerged}
           onBack={goHome}
